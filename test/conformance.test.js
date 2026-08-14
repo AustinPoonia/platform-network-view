@@ -1,7 +1,7 @@
 /**
  * The declaration and the implementation, driven against each other.
  *
- * Before Phase 6a, `platform:network-view`'s shape was proved by the kernel's
+ * Before the capability split, `platform:network-view`'s shape was proved by the kernel's
  * suite or by nothing at all: `artifact-protocol` held the declaration and ran a
  * parse over it, `ArtifactPatform/lib/native.js` held the implementation, and the
  * only thing that ever compared them was `assemble.js`'s `checkedCall` — at
