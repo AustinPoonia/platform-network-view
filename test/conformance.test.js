@@ -398,11 +398,61 @@ test('no Set and no Map escapes, because an artifact would not be able to read o
   const permissions = await checked(built, 'permissions', [])
   for (const p of permissions) assert.ok(Array.isArray(p.grants))
 
-  // The strongest form of it: the whole answer survives the trip a realm's would.
-  const round = JSON.parse(JSON.stringify({ groups, permissions }))
-  assert.equal(JSON.stringify(round), JSON.stringify({ groups, permissions }),
-    'something on the answer does not survive JSON, which is the only door a native has')
+  // The strongest form of it: every node of the whole answer, not just the two
+  // fields named above.
+  //
+  // What stood here called itself the strongest form and was the weakest — a
+  // `JSON.parse(JSON.stringify(x))` compared back against `JSON.stringify(x)`.
+  // That comparison could not have detected the `Set` in this case's own title.
+  // The first `stringify` had already turned it into `{}`, so both sides of the
+  // `==` described the same flattened copy and agreed about the loss; the only
+  // difference it was ever able to report was integer-like keys reordering. So
+  // the answer is walked instead, and the walk looks at what a value *is* before
+  // anything has had a chance to flatten it.
+  assertPlainJson({ groups, permissions }, 'the answer')
 })
+
+/**
+ * Assert that `v` is JSON at every node, by inspecting the value rather than by
+ * round-tripping it.
+ *
+ * `Object.getPrototypeOf(v) === Object.prototype` is the load-bearing line: it is
+ * what refuses a `Set`, a `Map`, a `Date` and an `Error`, each of which
+ * `JSON.stringify` writes as `{}` or as a string without complaint. The
+ * primitive arms cover the rest of what the door drops — `undefined` and a
+ * function vanish, `NaN` and an infinity become `null`.
+ *
+ * Written here rather than imported. This repo depends on `artifact-protocol` and
+ * on nothing else in the tree, and a shared test helper would be a new edge
+ * between packages that are deliberately unaware of each other — the same twenty
+ * lines also stand in `platform-feed` and in the three surface adapters. A
+ * duplicated walk costs a future edit in six places; a shared one costs the
+ * independence, and the independence is the property.
+ *
+ * @param {unknown} v @param {string} at
+ */
+function assertPlainJson (v, at) {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return
+  if (typeof v === 'number') {
+    assert.ok(Number.isFinite(v), `${at} is ${String(v)}, which JSON writes as null`)
+    return
+  }
+  assert.equal(typeof v, 'object', `${at} is a ${typeof v}, which no realm would receive`)
+  const o = /** @type {any} */ (v)
+  if (Array.isArray(o)) {
+    o.forEach((x, i) => {
+      assert.ok(x !== undefined, `${at}[${i}] is undefined, which JSON writes as null`)
+      assertPlainJson(x, `${at}[${i}]`)
+    })
+    return
+  }
+  assert.equal(Object.getPrototypeOf(o), Object.prototype,
+    `${at} is a ${o.constructor?.name ?? 'null-prototype object'}, which crosses as {}`)
+  for (const k of Object.keys(o)) {
+    assert.ok(o[k] !== undefined, `${at}.${k} is undefined, so JSON would drop the key entirely`)
+    assertPlainJson(o[k], `${at}.${k}`)
+  }
+}
 
 test('the view is a read-only window: mutating what it answered changes no state', async () => {
   // There is no write path to test, so what is testable is that the answers are
